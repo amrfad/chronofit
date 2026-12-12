@@ -25,6 +25,8 @@ class PoseAnalyzer(
     private var poseLandmarker: PoseLandmarker? = null
     @Volatile
     private var isClosed = false
+    @Volatile
+    private var currentRotationDegrees = 0
     private val isInferenceInFlight = AtomicBoolean(false)
     private var lastFrameTimestampMs = 0L
 
@@ -57,10 +59,12 @@ class PoseAnalyzer(
                 .setResultListener { result: PoseLandmarkerResult, _ ->
                     isInferenceInFlight.set(false)
                     if (isClosed) return@setResultListener
+                    val rot = currentRotationDegrees
                     val landmarks = result.landmarks().firstOrNull()?.map { lm ->
+                        val (rx, ry) = rotateNormalizedPoint(lm.x(), lm.y(), rot)
                         LandmarkPoint(
-                            x = lm.x(),
-                            y = lm.y(),
+                            x = rx,
+                            y = ry,
                             visibility = lm.visibility().orElse(1.0f)
                         )
                     } ?: emptyList()
@@ -95,6 +99,7 @@ class PoseAnalyzer(
 
         try {
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+            currentRotationDegrees = rotationDegrees
             val bitmap = extractReusableRgbaBitmap(imageProxy)
             imageProxy.close()
 
@@ -154,5 +159,14 @@ class PoseAnalyzer(
 
     companion object {
         private const val TAG = "PoseAnalyzer"
+
+        fun rotateNormalizedPoint(x: Float, y: Float, rotationDegrees: Int): Pair<Float, Float> {
+            return when (((rotationDegrees % 360) + 360) % 360) {
+                90 -> (1f - y) to x
+                180 -> (1f - x) to (1f - y)
+                270 -> y to (1f - x)
+                else -> x to y
+            }
+        }
     }
 }
