@@ -1,91 +1,192 @@
 package com.singularitech.chronofit.services
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Context
-import android.content.Intent
-import android.view.accessibility.AccessibilityEvent
-import android.content.IntentFilter
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import com.singularitech.chronofit.ChronoFitApp
+import com.singularitech.chronofit.MainActivity
+import com.singularitech.chronofit.data.local.AppPolicyType
+import com.singularitech.chronofit.data.preferences.UserSettings
+import com.singularitech.chronofit.domain.policy.AccessDecision
+import com.singularitech.chronofit.domain.policy.ExcludedPackages
 import com.singularitech.chronofit.ui.BlockingOverlayActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class AppBlockerService : AccessibilityService() {
-    private lateinit var targetPackage: String
-    private var blockReceiver: BlockAppReceiver? = null
-    private var isBlocking = false
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val lastBlockTimestamps = ConcurrentHashMap<String, Long>()
+    private lateinit var blockingPopupManager: BlockingPopupManager
+
+    private val appContainer
+        get() = (application as ChronoFitApp).container
 
     override fun onCreate() {
         super.onCreate()
-        setupBlockReceiver()
-        loadTargetPackage()
-    }
-
-    private fun setupBlockReceiver() {
-        blockReceiver = BlockAppReceiver {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            Handler(Looper.getMainLooper()).postDelayed({
-                showBlockingOverlay()
-            }, 500)
-        }
-        registerReceiver(
-            blockReceiver,
-            IntentFilter("com.singularitech.chronofit.BLOCK_APP")
-        )
-    }
-
-    private fun loadTargetPackage() {
-        val prefs = getSharedPreferences("PushUpTimer", Context.MODE_PRIVATE)
-        targetPackage = prefs.getString("target_app", "") ?: ""
+        blockingPopupManager = BlockingPopupManager(this)
     }
 
     override fun onServiceConnected() {
-        val info = AccessibilityServiceInfo().apply {
+        super.onServiceConnected()
+        serviceInfo = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
-            packageNames = arrayOf(targetPackage)
+            flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            notificationTimeout = 100
         }
-        serviceInfo = info
+
+        serviceScope.launch(Dispatchers.IO) {
+            appContainer.repository.expireStaleAuthorizations()
+        }
+
+        serviceScope.launch {
+            appContainer.blockingEventBus.requests.collect { request ->
+                triggerBlock(request)
+            }
+        }
+
+        AppMonitoringService.tryStart(this)
     }
 
-    // TODO: Fix ketidakbergunaan fungsi ini
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val prefs = getSharedPreferences("PushUpTimer", Context.MODE_PRIVATE)
-            val credits = prefs.getInt("time_credits", 0)
-            val targetPackage = prefs.getString("target_app", "") ?: ""
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
 
-            // Cek apakah harus memblokir
-            if (credits <= 0 && event.packageName == targetPackage && !isBlocking) {
-                isBlocking = true
-                performGlobalAction(GLOBAL_ACTION_HOME)
+        val launchers = appContainer.installedAppsProvider.getLauncherPackages()
+        if (ExcludedPackages.isExcluded(pkg, launchers)) {
+            // Only dismiss if ChronoFit itself opens; keep popup visible on Home launcher until user clicks
+            if (pkg == ExcludedPackages.CHRONOFIT_PACKAGE) {
+                blockingPopupManager.dismiss()
+            }
+            if (pkg != ExcludedPackages.CHRONOFIT_PACKAGE) {
+                appContainer.foregroundAppTracker.onForegroundAppChanged(null)
+            }
+            return
+        }
 
-                Handler(Looper.getMainLooper()).postDelayed({
-                    showBlockingOverlay()
-                    isBlocking = false
-                }, 1000)
+        appContainer.foregroundAppTracker.onForegroundAppChanged(pkg)
+
+        when (val decision = appContainer.accessPolicyCache.evaluate(pkg)) {
+            is AccessDecision.Allow,
+            is AccessDecision.AllowAndTrackEarn -> {
+                if (blockingPopupManager.isShowingFor(pkg)) {
+                    blockingPopupManager.dismiss()
+                }
+            }
+
+            is AccessDecision.BlockForEarn -> {
+                triggerBlock(
+                    BlockRequest(
+                        packageName = decision.packageName,
+                        appName = decision.appName,
+                        mode = AppPolicyType.EARN_SCREEN_TIME
+                    )
+                )
+            }
+
+            is AccessDecision.BlockForPushUpUnlock -> {
+                triggerBlock(
+                    BlockRequest(
+                        packageName = decision.packageName,
+                        appName = decision.appName,
+                        mode = AppPolicyType.PUSHUP_TO_UNLOCK,
+                        requiredPushUps = decision.requiredPushUps,
+                        unlockDurationMinutes = decision.unlockDurationMinutes
+                    )
+                )
             }
         }
     }
 
-    private fun showBlockingOverlay() {
-        val intent = Intent(this, BlockingOverlayActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        startActivity(intent)
+    private fun triggerBlock(request: BlockRequest) {
+        if (blockingPopupManager.isShowingFor(request.packageName)) return
+
+        val now = System.currentTimeMillis()
+        val last = lastBlockTimestamps[request.packageName] ?: 0L
+        if (now - last < BLOCK_DEBOUNCE_MS) return
+        lastBlockTimestamps[request.packageName] = now
+
+        // Always return to Home first, then display the popup so it stays until user clicks
+        performGlobalAction(GLOBAL_ACTION_HOME)
+
+        mainHandler.postDelayed({
+            if (Settings.canDrawOverlays(this)) {
+                serviceScope.launch {
+                    val settings = runCatching {
+                        appContainer.preferencesRepository.getSettings()
+                    }.getOrDefault(UserSettings())
+                    val cooldown = runCatching {
+                        appContainer.repository.getRemainingBypassCooldownSeconds()
+                    }.getOrDefault(0L)
+                    val icon = appContainer.installedAppsProvider.getAppIcon(request.packageName)
+
+                    blockingPopupManager.show(
+                        request = request,
+                        appIcon = icon,
+                        settings = settings,
+                        cooldownRemainingSeconds = cooldown,
+                        onStartExercise = {
+                            val mainIntent = MainActivity.createExerciseIntent(
+                                context = this@AppBlockerService,
+                                mode = request.mode,
+                                targetPackage = request.packageName,
+                                targetAppName = request.appName,
+                                targetReps = if (request.mode == AppPolicyType.PUSHUP_TO_UNLOCK) {
+                                    request.requiredPushUps
+                                } else {
+                                    null
+                                },
+                                unlockDurationMinutes = request.unlockDurationMinutes
+                            )
+                            startActivity(mainIntent)
+                        },
+                        onDismiss = {
+                            // User stays on Home
+                        },
+                        onEmergencyBypass = {
+                            serviceScope.launch(Dispatchers.IO) {
+                                val granted = appContainer.repository.tryEmergencyBypass(request.packageName)
+                                if (granted) {
+                                    appContainer.installedAppsProvider.launchApp(request.packageName)
+                                }
+                            }
+                        }
+                    )
+                }
+            } else {
+                val intent = BlockingOverlayActivity.createIntent(
+                    context = this,
+                    packageName = request.packageName,
+                    appName = request.appName,
+                    mode = request.mode,
+                    requiredPushUps = request.requiredPushUps,
+                    unlockDurationMinutes = request.unlockDurationMinutes
+                )
+                startActivity(intent)
+            }
+        }, HOME_TRANSITION_DELAY_MS)
     }
 
-    override fun onInterrupt() {
-        // Handle interruption if needed
-    }
+    override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         super.onDestroy()
-        blockReceiver?.let { unregisterReceiver(it) }
+        blockingPopupManager.dismiss()
+        serviceScope.cancel()
+    }
+
+    companion object {
+        private const val BLOCK_DEBOUNCE_MS = 1200L
+        private const val HOME_TRANSITION_DELAY_MS = 350L
     }
 }

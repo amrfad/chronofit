@@ -1,111 +1,169 @@
 package com.singularitech.chronofit.services
 
-import android.app.*
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
-import android.app.usage.UsageStatsManager
-import android.app.usage.UsageEvents
+import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.singularitech.chronofit.utils.PreferencesManager
-import kotlinx.coroutines.*
+import com.singularitech.chronofit.ChronoFitApp
+import com.singularitech.chronofit.MainActivity
+import com.singularitech.chronofit.data.local.AppPolicyType
+import com.singularitech.chronofit.domain.policy.AccessDecision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class AppMonitoringService : Service() {
-    private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
-    private lateinit var usageStatsManager: UsageStatsManager
-    private lateinit var preferencesManager: PreferencesManager
-    private var isMonitoring = false
-    private var isTargetAppForeground = false
-    private var lastCreditDeduction = 0L
 
-    companion object {
-        private const val NOTIFICATION_ID = 1
-        private const val CHANNEL_ID = "AppMonitoring"
-        private const val CHECK_INTERVAL = 5000L // 5 seconds
-        private const val MINUTE_IN_MILLIS = 60000L // 1 menit dalam milliseconds
-    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var monitorJob: Job? = null
+    private lateinit var usageStatsManager: UsageStatsManager
+
+    private val appContainer
+        get() = (application as ChronoFitApp).container
 
     override fun onCreate() {
         super.onCreate()
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        setupNotificationChannel()
+        ensureNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = createNotification()
-        startForeground(NOTIFICATION_ID, notification)
-
-        // Get target package from SharedPreferences
-        preferencesManager = PreferencesManager(this)
-
-        if (!isMonitoring) {
-            startMonitoring()
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
 
+        if (monitorJob?.isActive != true) {
+            startMonitoringLoop()
+        }
         return START_STICKY
     }
 
-    private fun startMonitoring() {
-        isMonitoring = true
-        serviceScope.launch {
-            while (isMonitoring) {
-                checkAppUsage()
-                delay(CHECK_INTERVAL)
+    private fun startMonitoringLoop() {
+        monitorJob = serviceScope.launch {
+            var lastTickMillis = System.currentTimeMillis()
+            while (isActive) {
+                delay(TICK_INTERVAL_MS)
+                val now = System.currentTimeMillis()
+                val elapsedSeconds = ((now - lastTickMillis) / 1000L).coerceIn(1L, 10L)
+                lastTickMillis = now
+
+                // Expire any authorizations whose unlock window has elapsed
+                appContainer.repository.expireStaleAuthorizations()
+
+                val currentPkg = resolveCurrentForegroundPackage(now) ?: continue
+                when (val decision = appContainer.accessPolicyCache.evaluate(currentPkg, now)) {
+                    is AccessDecision.AllowAndTrackEarn -> {
+                        val remaining = appContainer.repository.deductCreditSeconds(elapsedSeconds, currentPkg)
+                        if (remaining <= 0L) {
+                            val appName = appContainer.accessPolicyCache.getPolicy(currentPkg)?.appName
+                                ?: appContainer.installedAppsProvider.getAppLabel(currentPkg)
+                            appContainer.blockingEventBus.emit(
+                                BlockRequest(
+                                    packageName = currentPkg,
+                                    appName = appName,
+                                    mode = AppPolicyType.EARN_SCREEN_TIME
+                                )
+                            )
+                        }
+                    }
+
+                    is AccessDecision.BlockForEarn -> {
+                        appContainer.blockingEventBus.emit(
+                            BlockRequest(
+                                packageName = decision.packageName,
+                                appName = decision.appName,
+                                mode = AppPolicyType.EARN_SCREEN_TIME
+                            )
+                        )
+                    }
+
+                    is AccessDecision.BlockForPushUpUnlock -> {
+                        appContainer.blockingEventBus.emit(
+                            BlockRequest(
+                                packageName = decision.packageName,
+                                appName = decision.appName,
+                                mode = AppPolicyType.PUSHUP_TO_UNLOCK,
+                                requiredPushUps = decision.requiredPushUps,
+                                unlockDurationMinutes = decision.unlockDurationMinutes
+                            )
+                        )
+                    }
+
+                    is AccessDecision.Allow -> Unit
+                }
             }
         }
     }
 
-    private fun checkAppUsage() {
-        val currentTime = System.currentTimeMillis()
-        val usageEvents = usageStatsManager.queryEvents(currentTime - CHECK_INTERVAL, currentTime)
+    private fun resolveCurrentForegroundPackage(now: Long): String? {
+        appContainer.foregroundAppTracker.currentPackage.value?.let { return it }
+        if (!appContainer.permissionHelper.hasUsageStatsPermission()) return null
+
+        val events = runCatching {
+            usageStatsManager.queryEvents(now - 10_000L, now)
+        }.getOrNull() ?: return null
+
         val event = UsageEvents.Event()
-
-        // Check if target app is currently in foreground
-        while (usageEvents.hasNextEvent()) {
-            usageEvents.getNextEvent(event)
-            if (preferencesManager.isPackageMonitored(event.packageName)) {
-                when (event.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> isTargetAppForeground = true
-                    UsageEvents.Event.ACTIVITY_PAUSED -> isTargetAppForeground = false
-                }
+        var latestResumed: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                latestResumed = event.packageName
             }
         }
-
-        if (isTargetAppForeground) {
-            val prefs = getSharedPreferences("PushUpTimer", Context.MODE_PRIVATE)
-            val credits = prefs.getInt("time_credits", 0)
-
-            // Check if it's time to deduct credit (1 minute passed)
-            if (currentTime - lastCreditDeduction >= MINUTE_IN_MILLIS) {
-                if (credits <= 0) {
-                    // Broadcast intent to block app
-                    sendBroadcast(Intent("com.singularitech.chronofit.BLOCK_APP"))
-                } else {
-                    // Deduct 1 minute credit
-                    prefs.edit().putInt("time_credits", credits - 1).apply()
-                    lastCreditDeduction = currentTime
-                }
-            }
-        }
+        return latestResumed
     }
 
-    private fun setupNotificationChannel() {
+    private fun ensureNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "App Monitoring Service",
+            "ChronoFit Protection",
             NotificationManager.IMPORTANCE_LOW
-        )
-
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
+        ).apply {
+            description = "Monitors active screen-time credits and push-up app locks."
+            setShowBadge(false)
+        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(channel)
     }
 
-    private fun createNotification(): Notification {
+    private fun buildNotification(): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Screen Time Monitor Active")
-            .setContentText("Monitoring app usage")
-            .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+            .setContentTitle("ChronoFit Active")
+            .setContentText("Monitoring app limits and push-up locks")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openAppIntent)
             .build()
     }
 
@@ -113,7 +171,28 @@ class AppMonitoringService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        isMonitoring = false
         serviceScope.cancel()
+    }
+
+    companion object {
+        private const val TAG = "AppMonitoringService"
+        private const val NOTIFICATION_ID = 1001
+        private const val CHANNEL_ID = "chronofit_monitoring"
+        private const val TICK_INTERVAL_MS = 2000L
+
+        fun tryStart(context: Context) {
+            val intent = Intent(context, AppMonitoringService::class.java)
+            try {
+                context.startForegroundService(intent)
+            } catch (e: Exception) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    e is ForegroundServiceStartNotAllowedException
+                ) {
+                    Log.w(TAG, "Cannot start foreground service from background right now", e)
+                } else {
+                    Log.w(TAG, "Failed to start AppMonitoringService", e)
+                }
+            }
+        }
     }
 }
