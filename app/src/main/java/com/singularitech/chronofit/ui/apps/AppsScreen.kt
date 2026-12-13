@@ -1,6 +1,5 @@
 package com.singularitech.chronofit.ui.apps
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,15 +41,17 @@ import com.singularitech.chronofit.data.local.AppPolicyEntity
 import com.singularitech.chronofit.data.local.AppPolicyType
 import com.singularitech.chronofit.data.preferences.UserSettings
 import com.singularitech.chronofit.ui.components.AppIconImage
+import com.singularitech.chronofit.ui.components.ChronoHairlineDivider
 import com.singularitech.chronofit.ui.components.PolicyBadgesRow
+import com.singularitech.chronofit.ui.components.SectionMicroLabel
 import com.singularitech.chronofit.util.InstalledAppInfo
 import kotlin.math.roundToInt
 
 private enum class AppsFilter(val label: String) {
     ALL("All"),
     CONFIGURED("Configured"),
-    EARN("Earn Time"),
-    LOCK("Push-up Lock")
+    EARN("Earn"),
+    LOCK("Lock")
 }
 
 @Composable
@@ -85,11 +85,13 @@ fun AppsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(vertical = 16.dp)
     ) {
         item {
-            Column {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text("Managed Apps", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     text = "Combine Earn Screen Time and Push-up to Unlock, or use either independently.",
@@ -97,6 +99,7 @@ fun AppsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         item {
@@ -106,97 +109,92 @@ fun AppsScreen(
                 placeholder = { Text("Search installed apps") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
             )
+            Spacer(modifier = Modifier.height(10.dp))
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 AppsFilter.entries.forEach { item ->
                     FilterChip(
                         selected = filter == item,
                         onClick = { filter = item },
-                        label = { Text(item.label) }
+                        label = { Text(item.label, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            ChronoHairlineDivider()
         }
 
         items(filteredApps, key = { it.packageName }) { app ->
             val policy = policyMap[app.packageName]
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { editingApp = app }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                AppIconImage(app.packageName, app.appName, size = 40.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AppIconImage(app.packageName, app.appName, size = 40.dp)
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(app.appName, style = MaterialTheme.typography.titleMedium)
-                        PolicyBadgesRow(
-                            earnEnabled = policy?.earnScreenTimeEnabled == true,
-                            pushUpLockEnabled = policy?.pushUpLockEnabled == true,
-                            isEnabled = policy?.isEnabled == true
-                        )
-                        if (policy?.isEnabled == true && policy.pushUpLockEnabled) {
-                            Text(
-                                text = "${policy.requiredPushUps} reps • ${
-                                    if (policy.unlockDurationMinutes == 0) "Manual" else "${policy.unlockDurationMinutes}m"
-                                }",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Text(app.appName, style = MaterialTheme.typography.titleMedium)
+                    PolicyBadgesRow(
+                        earnEnabled = policy?.earnScreenTimeEnabled == true,
+                        pushUpLockEnabled = policy?.pushUpLockEnabled == true,
+                        isEnabled = policy?.isEnabled == true,
+                        requiredPushUps = policy?.requiredPushUps ?: settings.defaultLockPushUps
+                    )
+                }
 
-                    Switch(
-                        checked = policy?.isEnabled == true &&
-                            (policy.earnScreenTimeEnabled || policy.pushUpLockEnabled),
-                        onCheckedChange = { enabled ->
-                            if (policy == null) {
-                                if (enabled) {
-                                    onSavePolicy(
-                                        AppPolicyEntity(
-                                            packageName = app.packageName,
-                                            appName = app.appName,
-                                            isEnabled = true,
-                                            policyType = AppPolicyType.EARN_SCREEN_TIME,
-                                            earnScreenTimeEnabled = true,
-                                            pushUpLockEnabled = false,
-                                            requiredPushUps = settings.defaultLockPushUps,
-                                            unlockDurationMinutes = settings.defaultUnlockDurationMinutes
-                                        )
-                                    )
-                                }
-                            } else {
-                                val hasAnyMode = policy.earnScreenTimeEnabled || policy.pushUpLockEnabled
+                Switch(
+                    checked = policy?.isEnabled == true &&
+                        (policy.earnScreenTimeEnabled || policy.pushUpLockEnabled),
+                    onCheckedChange = { enabled ->
+                        if (policy == null) {
+                            if (enabled) {
                                 onSavePolicy(
-                                    policy.copy(
-                                        isEnabled = enabled,
-                                        earnScreenTimeEnabled = if (enabled && !hasAnyMode) true else policy.earnScreenTimeEnabled,
-                                        isManuallyLocked = if (enabled && policy.pushUpLockEnabled) {
-                                            policy.isManuallyLocked
-                                        } else {
-                                            false
-                                        }
+                                    AppPolicyEntity(
+                                        packageName = app.packageName,
+                                        appName = app.appName,
+                                        isEnabled = true,
+                                        policyType = AppPolicyType.EARN_SCREEN_TIME,
+                                        earnScreenTimeEnabled = true,
+                                        pushUpLockEnabled = false,
+                                        requiredPushUps = settings.defaultLockPushUps,
+                                        unlockDurationMinutes = settings.defaultUnlockDurationMinutes
                                     )
                                 )
                             }
+                        } else {
+                            val hasAnyMode = policy.earnScreenTimeEnabled || policy.pushUpLockEnabled
+                            onSavePolicy(
+                                policy.copy(
+                                    isEnabled = enabled,
+                                    earnScreenTimeEnabled = if (enabled && !hasAnyMode) true else policy.earnScreenTimeEnabled,
+                                    isManuallyLocked = if (enabled && policy.pushUpLockEnabled) {
+                                        policy.isManuallyLocked
+                                    } else {
+                                        false
+                                    }
+                                )
+                            )
                         }
-                    )
-                }
+                    }
+                )
             }
+            ChronoHairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
 
@@ -252,7 +250,7 @@ private fun PolicyEditorBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -269,62 +267,53 @@ private fun PolicyEditorBottomSheet(
                 }
             }
 
-            // Mode A Toggle
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
+            ChronoHairlineDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Earn Screen Time", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Requires screen-time credits while in foreground.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = earnEnabled, onCheckedChange = { earnEnabled = it })
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Earn Screen Time", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Requires screen-time credits while in foreground.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                Switch(checked = earnEnabled, onCheckedChange = { earnEnabled = it })
             }
 
-            // Mode B Toggle
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
+            ChronoHairlineDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Push-up to Unlock", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Requires completing a push-up challenge when locked.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = pushUpLockEnabled, onCheckedChange = { pushUpLockEnabled = it })
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Push-up to Unlock", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Requires completing a push-up challenge when locked.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                Switch(checked = pushUpLockEnabled, onCheckedChange = { pushUpLockEnabled = it })
             }
 
             if (pushUpLockEnabled) {
+                ChronoHairlineDivider()
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Required push-ups", style = MaterialTheme.typography.labelLarge)
+                        SectionMicroLabel(text = "REQUIRED PUSH-UPS")
                         Text(
-                            "$requiredPushUps reps",
-                            style = MaterialTheme.typography.titleMedium,
+                            "$requiredPushUps REPS",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -336,7 +325,7 @@ private fun PolicyEditorBottomSheet(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Unlock duration", style = MaterialTheme.typography.labelLarge)
+                    SectionMicroLabel(text = "UNLOCK DURATION")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -345,7 +334,12 @@ private fun PolicyEditorBottomSheet(
                             FilterChip(
                                 selected = unlockMinutes == mins,
                                 onClick = { unlockMinutes = mins },
-                                label = { Text(if (mins == 0) "Manual" else "${mins}m") }
+                                label = {
+                                    Text(
+                                        text = if (mins == 0) "Manual" else "${mins}m",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
                             )
                         }
                     }
@@ -353,13 +347,15 @@ private fun PolicyEditorBottomSheet(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (existingPolicy != null) {
                     OutlinedButton(
                         onClick = onRemove,
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Remove")
                     }
@@ -389,8 +385,10 @@ private fun PolicyEditorBottomSheet(
                             )
                         )
                     },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                 ) {
                     Text("Save Policy")
                 }

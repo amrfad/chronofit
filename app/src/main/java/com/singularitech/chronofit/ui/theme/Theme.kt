@@ -13,18 +13,18 @@ import androidx.core.view.WindowCompat
 import com.singularitech.chronofit.data.preferences.ThemeMode
 
 private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimary,
-    onPrimary = EmeraldOnPrimary,
-    primaryContainer = EmeraldContainer,
-    onPrimaryContainer = EmeraldOnContainer,
-    secondary = TerracottaSecondary,
-    onSecondary = TerracottaOnSecondary,
-    secondaryContainer = TerracottaContainer,
-    onSecondaryContainer = TerracottaOnContainer,
-    tertiary = AmberTertiary,
-    onTertiary = AmberOnTertiary,
-    tertiaryContainer = AmberContainer,
-    onTertiaryContainer = AmberOnContainer,
+    primary = ForestPrimary,
+    onPrimary = ForestOnPrimary,
+    primaryContainer = ForestContainer,
+    onPrimaryContainer = ForestOnContainer,
+    secondary = VermilionSecondary,
+    onSecondary = VermilionOnSecondary,
+    secondaryContainer = VermilionContainer,
+    onSecondaryContainer = VermilionOnContainer,
+    tertiary = OchreTertiary,
+    onTertiary = OchreOnTertiary,
+    tertiaryContainer = OchreContainer,
+    onTertiaryContainer = OchreOnContainer,
     background = LightBackground,
     onBackground = LightOnBackground,
     surface = LightSurface,
@@ -37,18 +37,18 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = MintPrimary,
-    onPrimary = MintOnPrimary,
-    primaryContainer = MintContainer,
-    onPrimaryContainer = MintOnContainer,
-    secondary = CoralSecondary,
-    onSecondary = CoralOnSecondary,
-    secondaryContainer = CoralContainer,
-    onSecondaryContainer = CoralOnContainer,
-    tertiary = GoldTertiary,
-    onTertiary = GoldOnTertiary,
-    tertiaryContainer = GoldContainer,
-    onTertiaryContainer = GoldOnContainer,
+    primary = LimePrimary,
+    onPrimary = LimeOnPrimary,
+    primaryContainer = LimeContainer,
+    onPrimaryContainer = LimeOnContainer,
+    secondary = BlazeSecondary,
+    onSecondary = BlazeOnSecondary,
+    secondaryContainer = BlazeContainer,
+    onSecondaryContainer = BlazeOnContainer,
+    tertiary = AmberTertiary,
+    onTertiary = AmberOnTertiary,
+    tertiaryContainer = AmberContainer,
+    onTertiaryContainer = AmberOnContainer,
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -78,6 +78,7 @@ fun ChronoFitTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                @Suppress("DEPRECATION")
                 window.statusBarColor = colorScheme.background.toArgb()
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
             }

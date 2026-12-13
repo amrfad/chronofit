@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,12 +26,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.singularitech.chronofit.data.local.AppPolicyType
+
+@Composable
+fun ChronoHairlineDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+}
+
+@Composable
+fun SectionMicroLabel(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+    )
+}
 
 @Composable
 fun AppIconImage(
@@ -53,13 +75,13 @@ fun AppIconImage(
             contentDescription = appName,
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -91,6 +113,7 @@ fun PolicyBadgesRow(
     earnEnabled: Boolean,
     pushUpLockEnabled: Boolean,
     isEnabled: Boolean,
+    requiredPushUps: Int = 20,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -105,7 +128,11 @@ fun PolicyBadgesRow(
                 PolicyBadge(policyType = AppPolicyType.EARN_SCREEN_TIME, isEnabled = true)
             }
             if (pushUpLockEnabled) {
-                PolicyBadge(policyType = AppPolicyType.PUSHUP_TO_UNLOCK, isEnabled = true)
+                PolicyBadge(
+                    policyType = AppPolicyType.PUSHUP_TO_UNLOCK,
+                    isEnabled = true,
+                    requiredPushUps = requiredPushUps
+                )
             }
         }
     }
@@ -115,21 +142,22 @@ fun PolicyBadgesRow(
 fun PolicyBadge(
     policyType: AppPolicyType?,
     isEnabled: Boolean,
+    requiredPushUps: Int = 20,
     modifier: Modifier = Modifier
 ) {
     val (label, containerColor, contentColor) = when {
         policyType == null || !isEnabled -> Triple(
-            "Unrestricted",
+            "OPEN",
             MaterialTheme.colorScheme.surfaceVariant,
             MaterialTheme.colorScheme.onSurfaceVariant
         )
         policyType == AppPolicyType.EARN_SCREEN_TIME -> Triple(
-            "Earn Time",
+            "EARN",
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer
         )
         else -> Triple(
-            "Push-up Lock",
+            "LOCK · $requiredPushUps",
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer
         )
@@ -137,12 +165,12 @@ fun PolicyBadge(
 
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(6.dp),
         modifier = modifier
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
@@ -177,23 +205,23 @@ fun StatusPill(
         enabled = onClick != null,
         color = container,
         shape = CircleShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(dotColor)
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
                 color = content
             )
         }

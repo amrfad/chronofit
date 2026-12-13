@@ -14,15 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,18 +46,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.singularitech.chronofit.data.local.AppPolicyEntity
-import com.singularitech.chronofit.data.local.AppPolicyType
 import com.singularitech.chronofit.data.local.UnlockAuthorizationEntity
 import com.singularitech.chronofit.data.local.UnlockStatus
 import com.singularitech.chronofit.data.preferences.UserSettings
 import com.singularitech.chronofit.domain.credits.CreditCalculator
 import com.singularitech.chronofit.ui.components.AppIconImage
+import com.singularitech.chronofit.ui.components.ChronoHairlineDivider
+import com.singularitech.chronofit.ui.components.SectionMicroLabel
 import com.singularitech.chronofit.util.InstalledAppInfo
-import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LockScreen(
     installedApps: List<InstalledAppInfo>,
@@ -81,190 +83,220 @@ fun LockScreen(
     val authMap = authorizations.associateBy { it.packageName }
     val lockedPolicies = policies.filter { it.pushUpLockEnabled && it.isEnabled }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            Column {
-                Text(
-                    text = "Push-up App Lock",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Text(
-                    text = "Lock an app when you choose to stop scrolling. Complete push-ups to unlock it.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+    // Quick-pick prioritizes configured apps first, then top installed apps
+    val quickPickApps = remember(installedApps, policies) {
+        val configuredPkgs = policies.map { it.packageName }.toSet()
+        val prioritized = installedApps.filter { it.packageName in configuredPkgs }
+        val remaining = installedApps.filter { it.packageName !in configuredPkgs }
+        (prioritized + remaining).take(6)
+    }
 
-        // Manual Lock Composer Card
-        item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            item {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "1. Choose application",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "Push-up App Lock",
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        text = "Pick an app to lock immediately. Complete push-ups to restore access.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
 
-                    Surface(
-                        onClick = { showAppPicker = true },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.fillMaxWidth()
+            // 1. Quick-Pick App Strip
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionMicroLabel(
+                        text = "1. SELECT APPLICATION",
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            val chosen = selectedApp
-                            if (chosen != null) {
-                                AppIconImage(
-                                    packageName = chosen.packageName,
-                                    appName = chosen.appName,
-                                    size = 40.dp
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(chosen.appName, style = MaterialTheme.typography.titleMedium)
+                        items(quickPickApps, key = { it.packageName }) { app ->
+                            val isSelected = selectedApp?.packageName == app.packageName
+                            Surface(
+                                onClick = { selectedApp = app },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                ),
+                                modifier = Modifier.width(86.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    AppIconImage(app.packageName, app.appName, size = 34.dp)
                                     Text(
-                                        "Tap to change",
+                                        text = app.appName,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Apps,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Select an app to lock...",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            }
+                        }
+
+                        item {
+                            Surface(
+                                onClick = { showAppPicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.width(86.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Apps,
+                                        contentDescription = "Browse all",
+                                        modifier = Modifier.size(34.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Browse",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                ChronoHairlineDivider()
+            }
 
-                    Column {
+            // 2. Tactile Rep Target & Stepper
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionMicroLabel(text = "2. PUSH-UP TARGET")
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            IconButton(
+                                onClick = { targetPushUps = (targetPushUps - 1).coerceAtLeast(1) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Decrease", modifier = Modifier.size(18.dp))
+                            }
                             Text(
-                                text = "2. Push-up requirement",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "$targetPushUps push-ups",
+                                text = "$targetPushUps REPS",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
-                        }
-                        Slider(
-                            value = targetPushUps.toFloat(),
-                            onValueChange = { targetPushUps = it.roundToInt().coerceIn(1, 50) },
-                            valueRange = 1f..50f
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "3. Unlock window after completion",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf(5, 10, 15, 30, 60, 0).forEach { mins ->
-                                FilterChip(
-                                    selected = unlockDurationMinutes == mins,
-                                    onClick = { unlockDurationMinutes = mins },
-                                    label = { Text(if (mins == 0) "Until re-locked" else "${mins}m") }
-                                )
+                            IconButton(
+                                onClick = { targetPushUps = (targetPushUps + 1).coerceAtMost(50) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Increase", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            selectedApp?.let { app ->
-                                onLockApp(app.packageName, app.appName, targetPushUps, unlockDurationMinutes)
-                                selectedApp = null
-                            }
-                        },
-                        enabled = selectedApp != null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Lock App")
+                        listOf(10, 15, 20, 30, 50).forEach { preset ->
+                            FilterChip(
+                                selected = targetPushUps == preset,
+                                onClick = { targetPushUps = preset },
+                                label = { Text("$preset", style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SectionMicroLabel(text = "3. UNLOCK WINDOW")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(5, 10, 15, 30, 60, 0).forEach { mins ->
+                            FilterChip(
+                                selected = unlockDurationMinutes == mins,
+                                onClick = { unlockDurationMinutes = mins },
+                                label = {
+                                    Text(
+                                        text = if (mins == 0) "Manual" else "${mins}m",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        if (lockedPolicies.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Active Push-up Locks (${lockedPolicies.size})",
-                    style = MaterialTheme.typography.titleLarge
-                )
+                ChronoHairlineDivider()
             }
 
-            items(lockedPolicies, key = { it.packageName }) { policy ->
-                val auth = authMap[policy.packageName]
-                val isUnlocked = auth != null &&
-                    !policy.isManuallyLocked &&
-                    (auth.status == UnlockStatus.ACTIVE || auth.status == UnlockStatus.EMERGENCY_BYPASS) &&
-                    (auth.expiresAt == null || now < auth.expiresAt)
+            // 3. Active Locks List (Flat Hairline Rows)
+            if (lockedPolicies.isNotEmpty()) {
+                item {
+                    SectionMicroLabel(
+                        text = "ACTIVE LOCKS (${lockedPolicies.size})",
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)
+                    )
+                }
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                items(lockedPolicies, key = { it.packageName }) { policy ->
+                    val auth = authMap[policy.packageName]
+                    val isUnlocked = auth != null &&
+                        !policy.isManuallyLocked &&
+                        (auth.status == UnlockStatus.ACTIVE || auth.status == UnlockStatus.EMERGENCY_BYPASS) &&
+                        (auth.expiresAt == null || now < auth.expiresAt)
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             AppIconImage(
                                 packageName = policy.packageName,
                                 appName = policy.appName,
-                                size = 42.dp
+                                size = 40.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(policy.appName, style = MaterialTheme.typography.titleMedium)
@@ -272,16 +304,16 @@ fun LockScreen(
                                     val exp = auth?.expiresAt
                                     if (exp != null) {
                                         val remSec = ((exp - now) / 1000L).coerceAtLeast(0L)
-                                        "Unlocked • ${CreditCalculator.formatDuration(remSec)} left"
+                                        "UNLOCKED · ${CreditCalculator.formatDuration(remSec).uppercase()} LEFT"
                                     } else {
-                                        "Unlocked until re-locked"
+                                        "UNLOCKED · MANUAL"
                                     }
                                 } else {
-                                    "Locked • ${policy.requiredPushUps} push-ups required"
+                                    "LOCKED · ${policy.requiredPushUps} REPS"
                                 }
                                 Text(
                                     text = statusText,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = if (isUnlocked) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
@@ -289,6 +321,25 @@ fun LockScreen(
                                     }
                                 )
                             }
+
+                            if (isUnlocked) {
+                                OutlinedButton(
+                                    onClick = { onRelockApp(policy.packageName) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Re-lock")
+                                }
+                            } else {
+                                Button(
+                                    onClick = { onUnlockWithPushUps(policy) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Unlock")
+                                }
+                            }
+
                             IconButton(onClick = { onRemoveLock(policy.packageName) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
@@ -297,35 +348,47 @@ fun LockScreen(
                                 )
                             }
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (isUnlocked) {
-                                OutlinedButton(
-                                    onClick = { onRelockApp(policy.packageName) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Lock, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("Re-lock Now")
-                                }
-                            } else {
-                                Button(
-                                    onClick = { onUnlockWithPushUps(policy) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.FitnessCenter, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("Do ${policy.requiredPushUps} Push-ups to Unlock")
-                                }
-                            }
-                        }
+                        ChronoHairlineDivider(modifier = Modifier.padding(horizontal = 20.dp))
                     }
                 }
+            }
+        }
+
+        // Pinned Thumb-Zone Lock CTA Bar
+        ChronoHairlineDivider()
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Button(
+                onClick = {
+                    selectedApp?.let { app ->
+                        onLockApp(app.packageName, app.appName, targetPushUps, unlockDurationMinutes)
+                        selectedApp = null
+                    }
+                },
+                enabled = selectedApp != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .height(52.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = selectedApp?.let { "Lock ${it.appName} · $targetPushUps Reps" }
+                        ?: "Select an App Above to Lock",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
     }
@@ -370,25 +433,25 @@ private fun AppPickerBottomSheet(
                 placeholder = { Text("Search installed apps") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
             LazyColumn(
-                modifier = Modifier.height(380.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.height(380.dp)
             ) {
                 items(filtered, key = { it.packageName }) { app ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(app) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AppIconImage(app.packageName, app.appName, size = 38.dp)
+                        AppIconImage(app.packageName, app.appName, size = 36.dp)
                         Text(app.appName, style = MaterialTheme.typography.bodyLarge)
                     }
+                    ChronoHairlineDivider()
                 }
             }
         }

@@ -1,6 +1,5 @@
 package com.singularitech.chronofit.ui.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +17,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.singularitech.chronofit.data.preferences.ThemeMode
 import com.singularitech.chronofit.data.preferences.UserSettings
+import com.singularitech.chronofit.ui.components.ChronoHairlineDivider
+import com.singularitech.chronofit.ui.components.SectionMicroLabel
 import com.singularitech.chronofit.ui.components.StatusPill
 import com.singularitech.chronofit.util.PermissionStatus
 import kotlin.math.roundToInt
@@ -52,24 +53,29 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(vertical = 16.dp)
     ) {
         item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            ChronoHairlineDivider()
         }
 
         // Earn Screen Time Config
         item {
-            SettingsCard(title = "Earn Screen Time") {
+            SettingsBand(title = "EARN SCREEN TIME") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Minutes earned per push-up", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "${settings.minutesPerPushUp} min",
-                        style = MaterialTheme.typography.titleMedium,
+                        "${settings.minutesPerPushUp} MIN",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -79,19 +85,20 @@ fun SettingsScreen(
                     valueRange = 1f..15f
                 )
             }
+            ChronoHairlineDivider()
         }
 
         // Push-up to Unlock Defaults
         item {
-            SettingsCard(title = "Push-up to Unlock Defaults") {
+            SettingsBand(title = "PUSH-UP TO UNLOCK DEFAULTS") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Default push-up target", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "${settings.defaultLockPushUps} reps",
-                        style = MaterialTheme.typography.titleMedium,
+                        "${settings.defaultLockPushUps} REPS",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
@@ -107,8 +114,8 @@ fun SettingsScreen(
                 ) {
                     Text("Default unlock duration", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        if (settings.defaultUnlockDurationMinutes == 0) "Manual" else "${settings.defaultUnlockDurationMinutes} min",
-                        style = MaterialTheme.typography.titleMedium,
+                        if (settings.defaultUnlockDurationMinutes == 0) "MANUAL" else "${settings.defaultUnlockDurationMinutes} MIN",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
@@ -118,11 +125,12 @@ fun SettingsScreen(
                     valueRange = 1f..60f
                 )
             }
+            ChronoHairlineDivider()
         }
 
         // Theme
         item {
-            SettingsCard(title = "Appearance") {
+            SettingsBand(title = "APPEARANCE") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         FilterChip(
@@ -130,22 +138,24 @@ fun SettingsScreen(
                             onClick = { onSetThemeMode(mode) },
                             label = {
                                 Text(
-                                    when (mode) {
+                                    text = when (mode) {
                                         ThemeMode.SYSTEM -> "System"
                                         ThemeMode.LIGHT -> "Light"
                                         ThemeMode.DARK -> "Dark"
-                                    }
+                                    },
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             }
                         )
                     }
                 }
             }
+            ChronoHairlineDivider()
         }
 
         // Permissions & Service Status
         item {
-            SettingsCard(title = "Permissions & Services") {
+            SettingsBand(title = "PERMISSIONS & SERVICES") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -171,17 +181,18 @@ fun SettingsScreen(
                 }
                 OutlinedButton(
                     onClick = onOpenPermissions,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Manage Permissions")
                 }
             }
+            ChronoHairlineDivider()
         }
 
         // Safety & Control
         item {
-            SettingsCard(title = "Safety & Control") {
+            SettingsBand(title = "SAFETY & CONTROL") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -207,7 +218,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Bypass duration", style = MaterialTheme.typography.bodyMedium)
-                        Text("${settings.emergencyBypassMinutes} min", style = MaterialTheme.typography.labelLarge)
+                        Text("${settings.emergencyBypassMinutes} MIN", style = MaterialTheme.typography.labelMedium)
                     }
                     Slider(
                         value = settings.emergencyBypassMinutes.toFloat(),
@@ -216,13 +227,12 @@ fun SettingsScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.padding(top = 4.dp))
                 OutlinedButton(
                     onClick = { showDisableConfirm = true },
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Disable All App Restrictions")
@@ -256,25 +266,17 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsCard(
+private fun SettingsBand(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge
-            )
-            content()
-        }
+        SectionMicroLabel(text = title)
+        content()
     }
 }

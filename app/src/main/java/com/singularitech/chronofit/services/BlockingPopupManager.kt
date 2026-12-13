@@ -70,14 +70,14 @@ class BlockingPopupManager(private val context: Context) {
             }
         }
 
-        val cardBg = if (isDark) Color.parseColor("#1A1D1B") else Color.parseColor("#FFFFFF")
-        val cardStroke = if (isDark) Color.parseColor("#353A36") else Color.parseColor("#DADBD4")
-        val primaryColor = if (isDark) Color.parseColor("#7BE0A8") else Color.parseColor("#146C43")
-        val onPrimaryColor = if (isDark) Color.parseColor("#00381F") else Color.parseColor("#FFFFFF")
-        val secondaryTextColor = if (isDark) Color.parseColor("#A7ACA6") else Color.parseColor("#5A5E58")
-        val titleColor = if (isDark) Color.parseColor("#ECEEEB") else Color.parseColor("#171917")
-        val accentTextColor = if (isDark) Color.parseColor("#FFB59D") else Color.parseColor("#B64926")
-        val outlineBtnBg = if (isDark) Color.parseColor("#242825") else Color.parseColor("#EEEEEC")
+        val cardBg = if (isDark) Color.parseColor("#141614") else Color.parseColor("#F6F5F0")
+        val cardStroke = if (isDark) Color.parseColor("#252825") else Color.parseColor("#E2E0D8")
+        val primaryColor = if (isDark) Color.parseColor("#A3E635") else Color.parseColor("#166534")
+        val onPrimaryColor = if (isDark) Color.parseColor("#132600") else Color.parseColor("#FFFFFF")
+        val secondaryTextColor = if (isDark) Color.parseColor("#939790") else Color.parseColor("#5C5E58")
+        val titleColor = if (isDark) Color.parseColor("#F2F1EC") else Color.parseColor("#111210")
+        val accentTextColor = if (isDark) Color.parseColor("#FF6B3D") else Color.parseColor("#D9481E")
+        val outlineBtnBg = if (isDark) Color.parseColor("#1D201D") else Color.parseColor("#ECEAE2")
 
         val root = FrameLayout(context).apply {
             setBackgroundColor(Color.parseColor("#A6000000"))

@@ -309,40 +309,53 @@ fun ExerciseScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top HUD
+                // Top Floor-Readable HUD (No bulky dark box obstructing the camera)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeDrawingPadding()
-                        .padding(16.dp)
                 ) {
+                    val target = args.targetReps
+                    if (target != null) {
+                        LinearProgressIndicator(
+                            progress = { (pushUpState.repCount.toFloat() / target).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                            strokeCap = StrokeCap.Butt,
+                            trackColor = Color.White.copy(alpha = 0.2f)
+                        )
+                    }
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            color = Color.Black.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(16.dp)
+                            color = Color.Black.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.FitnessCenter,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = if (args.mode == AppPolicyType.PUSHUP_TO_UNLOCK) {
-                                        "Unlock ${args.targetAppName ?: "App"}"
+                                        "UNLOCK · ${(args.targetAppName ?: "APP").uppercase()}"
                                     } else {
-                                        "Earn Screen Time"
+                                        "EARN SCREEN TIME"
                                     },
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = Color.White
                                 )
                             }
@@ -352,7 +365,7 @@ fun ExerciseScreen(
                             onClick = { finishOrCancel() },
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.6f))
+                                .background(Color.Black.copy(alpha = 0.55f))
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -362,53 +375,38 @@ fun ExerciseScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Giant Rep Counter Card
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.62f),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    // Floating Oversized Tabular Counter
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            val target = args.targetReps
-                            if (target != null) {
+                        if (target != null) {
+                            Text(
+                                text = "${pushUpState.repCount.toString().padStart(2, '0')} / ${target.toString().padStart(2, '0')}",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = Color.White
+                            )
+                        } else {
+                            val earnedSeconds = CreditCalculator.secondsEarned(
+                                pushUpState.repCount,
+                                minutesPerPushUp
+                            )
+                            Text(
+                                text = pushUpState.repCount.toString().padStart(2, '0'),
+                                style = MaterialTheme.typography.displayLarge,
+                                color = Color.White
+                            )
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
                                 Text(
-                                    text = "${pushUpState.repCount} / $target",
-                                    style = MaterialTheme.typography.displayLarge,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "push-ups completed",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                LinearProgressIndicator(
-                                    progress = { (pushUpState.repCount.toFloat() / target).coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(CircleShape),
-                                    strokeCap = StrokeCap.Round
-                                )
-                            } else {
-                                val earnedSeconds = CreditCalculator.secondsEarned(
-                                    pushUpState.repCount,
-                                    minutesPerPushUp
-                                )
-                                Text(
-                                    text = "${pushUpState.repCount}",
-                                    style = MaterialTheme.typography.displayLarge,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "+${CreditCalculator.formatDuration(earnedSeconds)} earned",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "+${CreditCalculator.formatDuration(earnedSeconds).uppercase()} EARNED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
