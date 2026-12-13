@@ -64,8 +64,10 @@ class AppBlockerService : AccessibilityService() {
 
         val launchers = appContainer.installedAppsProvider.getLauncherPackages()
         if (ExcludedPackages.isExcluded(pkg, launchers)) {
-            // Only dismiss if ChronoFit itself opens; keep popup visible on Home launcher until user clicks
-            if (pkg == ExcludedPackages.CHRONOFIT_PACKAGE) {
+            // Only dismiss if ChronoFit's MainActivity actually opened (ignore the overlay's own FrameLayout event)
+            if (pkg == ExcludedPackages.CHRONOFIT_PACKAGE &&
+                event.className?.toString() == MainActivity::class.java.name
+            ) {
                 blockingPopupManager.dismiss()
             }
             if (pkg != ExcludedPackages.CHRONOFIT_PACKAGE) {
@@ -109,7 +111,7 @@ class AppBlockerService : AccessibilityService() {
     }
 
     private fun triggerBlock(request: BlockRequest) {
-        if (blockingPopupManager.isShowingFor(request.packageName)) return
+        if (blockingPopupManager.isShowing()) return
 
         val now = System.currentTimeMillis()
         val last = lastBlockTimestamps[request.packageName] ?: 0L

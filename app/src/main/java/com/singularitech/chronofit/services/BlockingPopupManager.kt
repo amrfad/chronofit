@@ -31,6 +31,8 @@ class BlockingPopupManager(private val context: Context) {
     private var overlayView: View? = null
     private var activePackageName: String? = null
 
+    fun isShowing(): Boolean = overlayView != null
+
     fun isShowingFor(packageName: String): Boolean {
         return overlayView != null && activePackageName == packageName
     }
